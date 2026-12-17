@@ -277,22 +277,28 @@ def collect_team_photos(groups):
     the person's last name as a word; for a one-word name, the first name."""
     items, live = drive.entries(SYL_TEAM_PHOTOS_FOLDER_ID, "bme406-team-photos")
     images = [e for e in items if e["kind"] != "folder" and
-              (re.search(r"\.(jpe?g|png|heic|heif|webp|gif)$", e["title"], re.I) or "image" in e["mime"].lower())]
+              (re.search(r"\.(jpe?g|png|heic|heif|webp|gif|avif)$", e["title"], re.I) or "image" in e["mime"].lower())]
     log.debug("team photos: %d images in the folder (live=%s)", len(images), live)
     if not images:
         return
-    words = {e["id"]: set(re.findall(r"[a-z]+", re.sub(r"\.[a-z0-9]+$", "", e["title"].lower()))) for e in images}
+    def stem(t):                                         # "20230321_GatongiMargaret_EDIT.jpg" -> "gatongi margaret edit"
+        t = re.sub(r"\.[A-Za-z0-9]+$", "", t)
+        return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", t).lower()
+    words = {e["id"]: set(re.findall(r"[a-z]+", stem(e["title"]))) for e in images}
+    joined = {e["id"]: re.sub(r"[^a-z]", "", e["title"].lower()) for e in images}
+    def has(e, w):                                       # whole word, or inside a run like "gatongimargaret" for names of 4+ letters
+        return w in words[e["id"]] or (len(w) >= 4 and w in joined[e["id"]])
     os.makedirs(SYL_TEAM_PHOTO_DIR, exist_ok=True)
     for _, people in groups:
         for p in people:
             nw = name_words(p["name"])
             if not nw:
                 continue
-            match = [e for e in images if nw[-1] in words[e["id"]]]
+            match = [e for e in images if has(e, nw[-1])]
             if not match and len(nw) == 1:
-                match = [e for e in images if nw[0] in words[e["id"]]]
+                match = [e for e in images if has(e, nw[0])]
             if len(match) > 1:                                   # two people share a last name: use the first name too
-                match = [e for e in match if nw[0] in words[e["id"]]] or match
+                match = [e for e in match if has(e, nw[0])] or match
             if not match:
                 log.debug("team photos: none for %s", p["name"])
                 continue
