@@ -7,11 +7,18 @@ Drive folder. Same build as chorylab.com/bme590 (Chory Lab website,
 scripts/sync_syllabus.py), adapted for this site.
 
   - Course links (Google Docs, Calendar, Forms) are KEPT. Email addresses are
-    removed, since the site never lists email addresses.
+    removed from the syllabus text. The only emails on the site are the
+    teaching team's, shown in the "Teaching team" dropdown.
   - Everything in the doc above the "Course Overview" heading is left off the
     page (class times, rooms, instructor and TA details).
   - The doc uses Heading 1 for its main sections and Heading 2/3 below that,
     so no level shift is needed (BME 590 used Heading 2/3).
+  - Teaching team dropdown: names, titles, emails, office hours and "About me"
+    for the instructors, TAs and lab staff, read from the doc's sections above
+    "Course Overview" (SYL_TEAM_GROUPS). Class times and rooms stay off the page.
+  - Forms button: opens the class forms page (SYL_FORMS_GATE_URL), an Apps
+    Script web app that requires Google sign-in and a human check before it
+    lists the forms. No form links are published on this site.
   - Lectures: PDFs in a subfolder of the lectures folder whose name has the
     current year in it, e.g. "BME406 2026 Lectures".
 
@@ -29,6 +36,7 @@ import logging
 import os
 import re
 import sys
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
@@ -57,6 +65,14 @@ SYL_PDFJS_WORKER_URL = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/p
 SYL_PDF_DOWNLOAD_URL = "https://drive.google.com/uc?export=download&id=%s"   # each lecture PDF is copied onto the site at build time
 SYL_PDF_TIMEOUT      = 90
 SYL_START_HEADING = "Course Overview"   # everything in the doc above this heading is left off the page (class details, rooms, people)
+SYL_TEAM_BUTTON  = "Teaching team"   # syllabus bar button that opens the teaching team dropdown
+SYL_TEAM_GROUPS  = [                 # (doc heading above Course Overview, label in the dropdown); people are read from under these headings only
+    ("Instructors Information", "Instructors"),
+    ("Teaching Assistants",     "Teaching Assistants"),
+    ("Laboratory Staff",        "Laboratory Staff"),
+]
+SYL_FORMS_BUTTON    = "Forms"   # syllabus bar button to the class forms page; hidden while SYL_FORMS_GATE_URL is blank
+SYL_FORMS_GATE_URL  = "https://script.google.com/macros/s/AKfycbzShwLpssiAEqQCMZDCrDxtC05FYEtsrPOFJZDaj0lpdgE-Gi0N0cVsQ89RMMzjaiCL7g/exec"        # /exec URL of the "BME406 Class Forms" Apps Script web app (apps-script/class-forms/)
 SYL_LEVEL_SHIFT  = False       # this doc already uses H1 for main sections; True would read H2 as top level (BME 590 doc)
 
 SYL_BASE_DIR      = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -110,6 +126,151 @@ def shift_levels(doc):
     body = re.sub(r"<(/?)h([23])\b", lambda m: "<%sh%d" % (m.group(1), int(m.group(2)) - 1), body)
     log.debug("shifted H2/H3 up one level")
     return head + body
+
+
+EMAIL_FIND = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+PRONOUNS_RE = re.compile(r"\s*\(((?:she|he|they|ze|xe)\b[^)]*)\)", re.I)
+
+
+def team_lines(frag):
+    """One paragraph of the export -> its lines, each split into fields at tab
+    stops. The export writes person chips as mailto links (the email is taken
+    from the link), tabs as runs of &nbsp;, and line breaks as <br>."""
+    frag = re.sub(r'<a\b[^>]*href="mailto:([^"?]+)[^"]*"[^>]*>.*?</a>',
+                  lambda m: " " + urllib.parse.unquote(htmlmod.unescape(m.group(1))) + " ",
+                  frag, flags=re.S | re.I)
+    frag = re.sub(r"<br\s*/?>", "\n", frag, flags=re.I)
+    text = htmlmod.unescape(re.sub(r"<[^>]+>", "", frag))
+    lines = []
+    for line in text.split("\n"):
+        fields = [re.sub(r"\s+", " ", f).strip() for f in re.split(r"\t|\u00a0{2,}| {3,}", line)]
+        lines.append([f for f in fields if f])
+    return lines
+
+
+def extract_team(doc):
+    """Read the people listed above SYL_START_HEADING into
+    [(group label, [person])], person = {name, pronouns, title, email, office, bio}.
+
+    Works on the layout the doc uses: a name line, a title line, "Email:",
+    "Office Hours:" (a following room line is added to it when the hours end
+    in "in"), and an "About me:" paragraph. A "Primary Instructor:" style
+    label or an empty paragraph ends a person."""
+    body_at = doc.find("<body")
+    if body_at < 0:
+        return []
+    body = doc[doc.find(">", body_at) + 1:]
+    labels = {h.lower(): lab for h, lab in SYL_TEAM_GROUPS}
+    want_stop = re.sub(r"\s+", " ", SYL_START_HEADING).strip().lower()
+    groups, people = {}, None
+    st = {"cur": None, "office_open": False}
+
+    def close():
+        cur = st["cur"]
+        if cur and people is not None and cur["name"]:
+            people.append(cur)
+            log.debug("team: %s (%s) email=%s", cur["name"], cur["title"], cur["email"] or "-")
+        st["cur"], st["office_open"] = None, False
+
+    def field(f):
+        cur = st["cur"]
+        m_mail = EMAIL_FIND.search(f)
+        if re.match(r"about me\b", f, re.I):
+            if cur:
+                bio = re.sub(r"^about me\s*:?\s*", "", f, flags=re.I)
+                cur["bio"] = (cur["bio"] + " " + bio).strip()
+            st["office_open"] = False
+        elif re.match(r"e-?mail\s*:", f, re.I):
+            if cur and m_mail:
+                cur["email"] = m_mail.group(0)
+            st["office_open"] = False
+        elif re.match(r"office hours?\s*:", f, re.I):
+            if cur:
+                cur["office"] = re.sub(r"^office hours?\s*:\s*", "", f, flags=re.I)
+                st["office_open"] = cur["office"] == "" or cur["office"].lower().endswith(" in")
+        elif m_mail and m_mail.group(0) == f:            # email on its own after "Email:" and a tab
+            if cur:
+                cur["email"] = f
+        elif f.endswith(":"):                            # a role label such as "Primary Instructor:"
+            close()
+        elif cur and st["office_open"]:                  # the room after "By appointment in"
+            cur["office"] = (cur["office"] + " " + f).strip()
+            st["office_open"] = cur["office"].lower().endswith(" in")
+        elif cur and cur["bio"] and len(f) > 80:         # a bio that runs on into a second paragraph
+            cur["bio"] += " " + f
+        elif cur is None or cur["bio"]:
+            close()
+            pm = PRONOUNS_RE.search(f)
+            st["cur"] = {"name": PRONOUNS_RE.sub("", f).strip(), "pronouns": pm.group(1) if pm else "",
+                         "title": "", "email": "", "office": "", "bio": ""}
+        elif not cur["title"]:
+            cur["title"] = f
+        else:
+            log.debug("team: extra line for %s left off: %s", cur["name"], f[:60])
+
+    for m in re.finditer(r"<(h[1-6]|p)\b[^>]*>(.*?)</\1>", body, re.S):
+        tag, inner = m.group(1), m.group(2)
+        if tag.startswith("h"):
+            text = hb.plain(inner).rstrip(":").lower()
+            if text == want_stop:
+                break
+            close()
+            if text in labels:
+                people = groups.setdefault(labels[text], [])
+                log.debug("team: reading '%s'", labels[text])
+            elif text:
+                people = None
+            continue
+        if people is None:
+            continue
+        lines = team_lines(inner)
+        if not any(lines):
+            close()                                      # empty paragraph between people
+            continue
+        for fields in lines:
+            for f in fields:
+                field(f)
+    close()
+    out = [(lab, groups[lab]) for _, lab in SYL_TEAM_GROUPS if groups.get(lab)]
+    log.debug("team: %d people in %d groups", sum(len(p) for _, p in out), len(out))
+    return out
+
+
+def render_team(groups):
+    """The teaching team dropdown panel."""
+    e = htmlmod.escape
+    parts = []
+    for label, people in groups:
+        cards = []
+        for p in people:
+            rows = []
+            if p["email"]:
+                rows.append('<dt>Email</dt><dd><a href="mailto:%s">%s</a></dd>' % (e(p["email"]), e(p["email"])))
+            if p["office"]:
+                rows.append("<dt>Office hours</dt><dd>%s</dd>" % e(p["office"]))
+            cards.append(
+                '<li class="sy-person">'
+                '<p class="sy-person-name">%s%s</p>%s%s%s</li>' % (
+                    e(p["name"]),
+                    (' <span class="sy-person-pro">%s</span>' % e(p["pronouns"])) if p["pronouns"] else "",
+                    ('<p class="sy-person-title">%s</p>' % e(p["title"])) if p["title"] else "",
+                    ('<dl class="sy-person-info">%s</dl>' % "".join(rows)) if rows else "",
+                    ('<details class="sy-person-bio"><summary>About</summary><p>%s</p></details>' % e(p["bio"])) if p["bio"] else ""))
+        parts.append('<section class="sy-team-group"><h3>%s</h3><ul class="sy-team-grid">%s</ul></section>'
+                     % (e(label), "".join(cards)))
+    return dropdown("syTeam", SYL_TEAM_BUTTON, "".join(parts))
+
+
+def dropdown(pid, label, inner):
+    """A panel that drops down under the syllabus bar (opened by its bar button)."""
+    return ('<div class="sy-dd" id="%s" hidden><div class="sy-dd-wrap"><div class="sy-dd-panel">'
+            '<div class="sy-dd-head"><h2>%s</h2><button type="button" class="sy-dd-close">Close</button></div>'
+            '%s</div></div></div>' % (pid, htmlmod.escape(label), inner))
+
+
+def dd_button(pid, label):
+    return ('<button class="sy-dd-toggle" type="button" aria-expanded="false" aria-controls="%s">%s</button>'
+            % (pid, htmlmod.escape(label)))
 
 
 def natural_key(s):
@@ -220,6 +381,7 @@ def main():
     log.debug("fetched %d bytes", len(doc))
 
     title = htmlmod.escape(SYL_TITLE)                    # fixed title (the doc's title line is above Course Overview)
+    team = extract_team(doc)                             # read before the top of the doc is cut off
     doc = cut_before_start(doc)                          # hide everything above "Course Overview"
     doc = shift_levels(doc)
 
@@ -229,6 +391,11 @@ def main():
     lectures = collect_lectures()
     write_lectures_page(lectures, title)
     lectures_button = ('<a href="%s">%s</a>' % (SYL_LECTURES_URL, htmlmod.escape(SYL_LECTURES_BUTTON))) if lectures else ""
+    team_button = dd_button("syTeam", SYL_TEAM_BUTTON) if team else ""
+    forms_button = ('<a href="%s" target="_blank" rel="noopener">%s</a>'
+                    % (htmlmod.escape(SYL_FORMS_GATE_URL), htmlmod.escape(SYL_FORMS_BUTTON))) if SYL_FORMS_GATE_URL else ""
+    log.debug("forms button: %s", SYL_FORMS_GATE_URL or "hidden (no gate URL set)")
+    dropdowns = render_team(team) if team else ""
     content, toc, n = hb.build(doc, strip_links=True)    # strip_links=True also removes email addresses
     out = (tpl.replace("{{CONTENT}}", content)
               .replace("{{TOC}}", toc)
@@ -239,6 +406,9 @@ def main():
               .replace("{{ORDERING_URL}}", SYL_ORDERING_URL)
               .replace("{{ORDERING_LABEL}}", htmlmod.escape(SYL_ORDERING_LABEL))
               .replace("{{LECTURES_BUTTON}}", lectures_button)
+              .replace("{{TEAM_BUTTON}}", team_button)
+              .replace("{{FORMS_BUTTON}}", forms_button)
+              .replace("{{DROPDOWNS}}", dropdowns)
               .replace("{{REFRESH}}", hb.refresh_button()))       # empty unless doc_render.HB_REFRESH_ENDPOINT is set
     os.makedirs(os.path.dirname(SYL_OUTPUT_HTML), exist_ok=True)
     with open(SYL_OUTPUT_HTML, "w", encoding="utf-8") as f:
