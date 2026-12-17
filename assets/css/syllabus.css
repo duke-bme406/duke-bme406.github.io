@@ -435,3 +435,53 @@ a { color: var(--blue); text-decoration: none; }   /* prose links are underlined
   .sy-actions { width: 100%; grid-template-columns: 1fr 1fr; }
   .sy-btn { padding: 11px 10px; font-size: var(--fs--1); }
 }
+
+/* ===================== Teaching team dropdown =====================
+   Bar buttons open a panel that drops down under the sticky syllabus bar.
+   Only one is open at a time; Escape or a click outside closes it. */
+.sy-dd-toggle {
+  font-family: var(--font-body); font-size: var(--fs--1); font-weight: var(--fw-med);
+  letter-spacing: .03em; color: #fff; padding: 6px 14px; line-height: 1.4;
+  border: 1px solid rgba(255,255,255,.28); background: none; cursor: pointer;
+  transition: background .22s var(--ease), border-color .22s var(--ease);
+}
+.sy-dd-toggle:hover, .sy-dd-toggle[aria-expanded="true"] { background: var(--blue); border-color: var(--blue); }
+
+.sy-dd { position: absolute; left: 0; right: 0; top: 100%; z-index: 40; }
+.sy-dd[hidden] { display: none; }
+.sy-dd-wrap { max-width: 1276px; margin: 0 auto; padding: 0 var(--gutter); }
+.sy-dd-panel {
+  background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-top: 0;
+  box-shadow: 0 14px 34px rgba(0, 26, 87, .18);
+  padding: 20px 24px 24px; max-height: calc(100vh - var(--chrome-full, 46px) - 24px); overflow-y: auto;
+}
+.sy-dd-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.sy-dd-head h2 { margin: 0; font-size: var(--fs-3); color: var(--navy); font-weight: var(--fw-med); }
+.sy-dd-close {
+  font-family: var(--font-body); font-size: var(--fs--1); font-weight: var(--fw-med); color: var(--navy);
+  background: none; border: 1px solid var(--line); padding: 5px 12px; cursor: pointer;
+}
+.sy-dd-close:hover { border-color: var(--navy); }
+
+.sy-team-group h3 {
+  margin: 18px 0 10px; font-size: var(--fs--2); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--muted);
+}
+.sy-team-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.sy-person { border: 1px solid var(--line); border-left: 3px solid var(--blue); background: var(--bg-tint); padding: 12px 14px; }
+.sy-person p { margin: 0; }
+.sy-person-name { font-weight: var(--fw-semi); color: var(--navy); }
+.sy-person-pro { font-weight: var(--fw-book); color: var(--muted); font-size: var(--fs--1); }
+.sy-person-title { color: var(--muted); font-size: var(--fs--1); }
+.sy-person-info { margin: 8px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: var(--fs--1); }
+.sy-person-info dt { color: var(--muted); }
+.sy-person-info dd { margin: 0; overflow-wrap: anywhere; }
+.sy-person-info a:hover { text-decoration: underline; }
+.sy-person-bio { margin-top: 8px; font-size: var(--fs--1); }
+.sy-person-bio summary { cursor: pointer; color: var(--blue); font-weight: var(--fw-med); }
+.sy-person-bio p { margin-top: 6px; line-height: 1.55; }
+
+@media (max-width: 640px) {
+  .sy-dd-wrap { padding: 0; }
+  .sy-dd-panel { padding: 16px; border-left: 0; border-right: 0; }
+}
+@media print { .sy-dd, .sy-dd-toggle { display: none !important; } }
