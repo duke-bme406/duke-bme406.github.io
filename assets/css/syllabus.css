@@ -478,6 +478,10 @@ a { color: var(--blue); text-decoration: none; }   /* prose links are underlined
 .sy-person p { margin: 0; }
 .sy-person-who { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .sy-person-photo { flex: none; width: 56px; height: 56px; aspect-ratio: 1; border-radius: 4px; object-fit: cover; object-position: 50% 25%; background: var(--bg-soft); }   /* square crop, kept toward the top so faces stay in frame */
+.sy-person-photo-link { flex: none; display: block; border-radius: 4px; }
+.sy-person-photo-link:hover .sy-person-photo { outline: 2px solid var(--blue); outline-offset: 2px; }
+.sy-person-links { font-size: var(--fs--2); }
+.sy-person-links a:hover { text-decoration: underline; }
 .sy-person-initials { display: flex; align-items: center; justify-content: center; color: var(--navy); font-weight: var(--fw-semi); font-size: var(--fs--1); border: 1px solid var(--line); }
 .sy-person-name { font-size: var(--fs-0); font-weight: var(--fw-semi); color: var(--navy); }
 .sy-person-pro { font-weight: var(--fw-book); color: var(--muted); font-size: var(--fs--1); }

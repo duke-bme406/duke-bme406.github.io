@@ -66,9 +66,10 @@ SYL_PDF_DOWNLOAD_URL = "https://drive.google.com/uc?export=download&id=%s"   # e
 SYL_PDF_TIMEOUT      = 90
 SYL_START_HEADING = "Course Overview"   # everything in the doc above this heading is left off the page (class details, rooms, people)
 SYL_TEAM_BUTTON  = "Teaching team"   # syllabus bar button that opens the teaching team dropdown
-SYL_TEAM_GROUPS  = [                 # (doc heading above Course Overview, label in the dropdown); people are read from under these headings only
+SYL_TEAM_GROUPS  = [                 # (doc heading above Course Overview, label in the dropdown); people are read from under these headings only, shown in doc order
     ("Instructors Information", "Instructors"),
     ("Teaching Assistants",     "Teaching Assistants"),
+    ("Teaching Laboratory",     "Teaching Laboratory"),
     ("Laboratory Staff",        "Laboratory Staff"),
 ]
 SYL_TEAM_PHOTOS_FOLDER_ID = "1fSrSgUD_8dnrUEI3l0ZhnaLOzmRx7Y9a"   # "Teaching Team Photos": a photo whose file name contains a person's last name (or first name) is shown beside them
@@ -136,6 +137,18 @@ EMAIL_FIND = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 PRONOUNS_RE = re.compile(r"\s*\(((?:she|he|they|ze|xe)\b[^)]*)\)", re.I)
 
 
+def para_links(frag):
+    """Web links in one paragraph of the export -> [(link text, url)]. Google
+    wraps every link in google.com/url?q=..., which is undone here."""
+    out = []
+    for m in re.finditer(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', frag, re.S | re.I):
+        url = hb.unwrap_link(htmlmod.unescape(m.group(1)))
+        text = hb.plain(m.group(2))
+        if url.lower().startswith(("http://", "https://")) and text:
+            out.append((text, url))
+    return out
+
+
 def team_lines(frag):
     """One paragraph of the export -> its lines, each split into fields at tab
     stops. The export writes person chips as mailto links (the email is taken
@@ -167,7 +180,7 @@ def extract_team(doc):
     labels = {h.lower(): lab for h, lab in SYL_TEAM_GROUPS}
     want_stop = re.sub(r"\s+", " ", SYL_START_HEADING).strip().lower()
     groups, people = {}, None
-    st = {"cur": None, "office_open": False}
+    st = {"cur": None, "office_open": False, "gap": False, "links": []}
 
     def close():
         cur = st["cur"]
@@ -178,8 +191,14 @@ def extract_team(doc):
 
     def field(f):
         cur = st["cur"]
+        gap, st["gap"] = st["gap"], False
         m_mail = EMAIL_FIND.search(f)
-        if re.match(r"about me\b", f, re.I):
+        link = next((u for t, u in st["links"] if t == f), None)
+        if link:                                         # a line that is only a link, e.g. "Website"
+            if cur and link not in [u for _, u in cur["links"]]:
+                cur["links"].append((f, link))
+                log.debug("team: link for %s: %s -> %s", cur["name"], f, link)
+        elif re.match(r"about me\b", f, re.I):
             if cur:
                 bio = re.sub(r"^about me\s*:?\s*", "", f, flags=re.I)
                 cur["bio"] = (cur["bio"] + " " + bio).strip()
@@ -202,11 +221,11 @@ def extract_team(doc):
             st["office_open"] = cur["office"].lower().endswith(" in")
         elif cur and cur["bio"] and len(f) > 80:         # a bio that runs on into a second paragraph
             cur["bio"] += " " + f
-        elif cur is None or cur["bio"]:
+        elif cur is None or cur["bio"] or (gap and (cur["email"] or cur["office"])):
             close()
             pm = PRONOUNS_RE.search(f)
             st["cur"] = {"name": PRONOUNS_RE.sub("", f).strip(), "pronouns": pm.group(1) if pm else "",
-                         "title": "", "email": "", "office": "", "bio": ""}
+                         "title": "", "email": "", "office": "", "bio": "", "links": []}
         elif not cur["title"]:
             cur["title"] = f
         else:
@@ -228,14 +247,18 @@ def extract_team(doc):
         if people is None:
             continue
         lines = team_lines(inner)
-        if not any(lines):
-            close()                                      # empty paragraph between people
+        if not any(lines):                               # empty paragraph: ends a person once their About is read;
+            if st["cur"] and st["cur"]["bio"]:           # before that it is only a gap (e.g. between Website and About me)
+                close()
+            else:
+                st["gap"] = True
             continue
+        st["links"] = para_links(inner)
         for fields in lines:
             for f in fields:
                 field(f)
     close()
-    out = [(lab, groups[lab]) for _, lab in SYL_TEAM_GROUPS if groups.get(lab)]
+    out = [(lab, ppl) for lab, ppl in groups.items() if ppl]   # dicts keep insertion order = order in the doc
     log.debug("team: %d people in %d groups", sum(len(p) for _, p in out), len(out))
     return out
 
@@ -295,6 +318,25 @@ def initials(name):
     return (nw[0][0] + (nw[-1][0] if len(nw) > 1 else "")).upper() if nw else ""
 
 
+def photo_html(p):
+    """Photo (or initials) beside a name; it opens the person's first website when they have one."""
+    e = htmlmod.escape
+    pic = (('<img class="sy-person-photo" src="%s" alt="%s" loading="lazy">' % (e(p["photo"]), e(p["name"])))
+           if p.get("photo") else
+           '<span class="sy-person-photo sy-person-initials" aria-hidden="true">%s</span>' % e(initials(p["name"])))
+    if p.get("links"):
+        return '<a class="sy-person-photo-link" href="%s" target="_blank" rel="noopener">%s</a>' % (e(p["links"][0][1]), pic)
+    return pic
+
+
+def links_html(p):
+    e = htmlmod.escape
+    if not p.get("links"):
+        return ""
+    return '<p class="sy-person-links">%s</p>' % " &middot; ".join(
+        '<a href="%s" target="_blank" rel="noopener">%s</a>' % (e(u), e(t)) for t, u in p["links"])
+
+
 def render_team(groups):
     """The teaching team panel: one row per person (name and title, email,
     office hours, About button), grouped under Instructors, TAs and lab staff."""
@@ -312,11 +354,10 @@ def render_team(groups):
                 '<div class="sy-person-cell"><span class="sy-person-label">Email</span>%s</div>'
                 '<div class="sy-person-cell"><span class="sy-person-label">Office hours</span>%s</div>'
                 '%s</li>' % (
-                    ('<img class="sy-person-photo" src="%s" alt="" loading="lazy">' % e(p["photo"])) if p.get("photo")
-                    else '<span class="sy-person-photo sy-person-initials" aria-hidden="true">%s</span>' % e(initials(p["name"])),
+                    photo_html(p),
                     e(p["name"]),
                     (' <span class="sy-person-pro">%s</span>' % e(p["pronouns"])) if p["pronouns"] else "",
-                    ('<p class="sy-person-title">%s</p>' % e(p["title"])) if p["title"] else "",
+                    (('<p class="sy-person-title">%s</p>' % e(p["title"])) if p["title"] else "") + links_html(p),
                     ('<a href="mailto:%s">%s</a>' % (e(p["email"]), e(p["email"]))) if p["email"] else "",
                     e(p["office"]),
                     ('<button type="button" class="sy-person-more" aria-expanded="false" aria-controls="%s">About</button>'
