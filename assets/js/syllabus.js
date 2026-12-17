@@ -211,6 +211,14 @@
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") closeAll();
     });
+    document.addEventListener("click", function (e) {    // About buttons in the teaching team rows
+      var m = e.target.closest(".sy-person-more");
+      if (!m) return;
+      var bio = document.getElementById(m.getAttribute("aria-controls"));
+      if (!bio) return;
+      bio.hidden = !bio.hidden;
+      m.setAttribute("aria-expanded", bio.hidden ? "false" : "true");
+    });
   }
 
   function ready(fn) {

@@ -71,6 +71,10 @@ SYL_TEAM_GROUPS  = [                 # (doc heading above Course Overview, label
     ("Teaching Assistants",     "Teaching Assistants"),
     ("Laboratory Staff",        "Laboratory Staff"),
 ]
+SYL_TEAM_PHOTOS_FOLDER_ID = "1fSrSgUD_8dnrUEI3l0ZhnaLOzmRx7Y9a"   # "Teaching Team Photos": a photo whose file name contains a person's last name (or first name) is shown beside them
+SYL_TEAM_PHOTO_URL  = "https://drive.google.com/thumbnail?id=%s&sz=w320"   # Drive returns a small JPEG of any image (iPhone HEIC too)
+SYL_TEAM_PHOTO_DIR  = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "syllabus", "img", "team")
+SYL_TEAM_PHOTO_WEB  = "/syllabus/img/team"
 SYL_FORMS_BUTTON    = "Forms"   # syllabus bar button to the class forms page; hidden while SYL_FORMS_GATE_URL is blank
 SYL_FORMS_GATE_URL  = "https://script.google.com/macros/s/AKfycbzShwLpssiAEqQCMZDCrDxtC05FYEtsrPOFJZDaj0lpdgE-Gi0N0cVsQ89RMMzjaiCL7g/exec"        # /exec URL of the "BME406 Class Forms" Apps Script web app (apps-script/class-forms/)
 SYL_LEVEL_SHIFT  = False       # this doc already uses H1 for main sections; True would read H2 as top level (BME 590 doc)
@@ -236,28 +240,90 @@ def extract_team(doc):
     return out
 
 
+NAME_SKIP = {"prof", "dr", "ms", "md", "phd", "mph", "mba", "jr", "sr"}   # titles and degrees ignored when matching photo file names
+
+
+def name_words(name):
+    """'Prof. Emma Chory' -> ['emma', 'chory']; 'Maggie Gatongi, MS' -> ['maggie', 'gatongi']."""
+    return [w for w in re.findall(r"[a-z]+", name.lower()) if w not in NAME_SKIP and len(w) > 1]
+
+
+def collect_team_photos(groups):
+    """Copy each person's photo from the Teaching Team Photos folder onto the
+    site and set person["photo"]. A photo matches when its file name contains
+    the person's last name as a word; for a one-word name, the first name."""
+    items, live = drive.entries(SYL_TEAM_PHOTOS_FOLDER_ID, "bme406-team-photos")
+    images = [e for e in items if e["kind"] != "folder" and
+              (re.search(r"\.(jpe?g|png|heic|heif|webp|gif)$", e["title"], re.I) or "image" in e["mime"].lower())]
+    log.debug("team photos: %d images in the folder (live=%s)", len(images), live)
+    if not images:
+        return
+    words = {e["id"]: set(re.findall(r"[a-z]+", re.sub(r"\.[a-z0-9]+$", "", e["title"].lower()))) for e in images}
+    os.makedirs(SYL_TEAM_PHOTO_DIR, exist_ok=True)
+    for _, people in groups:
+        for p in people:
+            nw = name_words(p["name"])
+            if not nw:
+                continue
+            match = [e for e in images if nw[-1] in words[e["id"]]]
+            if not match and len(nw) == 1:
+                match = [e for e in images if nw[0] in words[e["id"]]]
+            if len(match) > 1:                                   # two people share a last name: use the first name too
+                match = [e for e in match if nw[0] in words[e["id"]]] or match
+            if not match:
+                log.debug("team photos: none for %s", p["name"])
+                continue
+            e = sorted(match, key=lambda x: x["title"].lower())[0]
+            slug = re.sub(r"[^a-z0-9]+", "-", " ".join(nw)).strip("-")
+            try:
+                req = urllib.request.Request(SYL_TEAM_PHOTO_URL % e["id"], headers=drive.UA)
+                with urllib.request.urlopen(req, timeout=SYL_PDF_TIMEOUT) as r:
+                    data = r.read()
+                if not (data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n"):
+                    raise ValueError("not an image (is the folder shared with anyone who has the link?)")
+                ext = "png" if data[:4] == b"\x89PNG" else "jpg"
+                with open(os.path.join(SYL_TEAM_PHOTO_DIR, "%s.%s" % (slug, ext)), "wb") as fh:
+                    fh.write(data)
+                p["photo"] = "%s/%s.%s" % (SYL_TEAM_PHOTO_WEB, slug, ext)
+                log.debug("team photos: %s <- %s (%d bytes)", p["name"], e["title"], len(data))
+            except Exception as err:
+                log.warning("team photos: could not copy %s for %s (%s)", e["title"], p["name"], err)
+
+
+def initials(name):
+    nw = name_words(name)
+    return (nw[0][0] + (nw[-1][0] if len(nw) > 1 else "")).upper() if nw else ""
+
+
 def render_team(groups):
-    """The teaching team dropdown panel."""
+    """The teaching team panel: one row per person (name and title, email,
+    office hours, About button), grouped under Instructors, TAs and lab staff."""
     e = htmlmod.escape
+    head = ('<li class="sy-team-head" aria-hidden="true"><span>Name</span><span>Email</span>'
+            '<span>Office hours</span><span></span></li>')
     parts = []
     for label, people in groups:
-        cards = []
-        for p in people:
-            rows = []
-            if p["email"]:
-                rows.append('<dt>Email</dt><dd><a href="mailto:%s">%s</a></dd>' % (e(p["email"]), e(p["email"])))
-            if p["office"]:
-                rows.append("<dt>Office hours</dt><dd>%s</dd>" % e(p["office"]))
-            cards.append(
+        rows = []
+        for i, p in enumerate(people):
+            bid = "syBio-%s-%d" % (re.sub(r"[^a-z]+", "", label.lower()), i)
+            rows.append(
                 '<li class="sy-person">'
-                '<p class="sy-person-name">%s%s</p>%s%s%s</li>' % (
+                '<div class="sy-person-who">%s<div><p class="sy-person-name">%s%s</p>%s</div></div>'
+                '<div class="sy-person-cell"><span class="sy-person-label">Email</span>%s</div>'
+                '<div class="sy-person-cell"><span class="sy-person-label">Office hours</span>%s</div>'
+                '%s</li>' % (
+                    ('<img class="sy-person-photo" src="%s" alt="" loading="lazy">' % e(p["photo"])) if p.get("photo")
+                    else '<span class="sy-person-photo sy-person-initials" aria-hidden="true">%s</span>' % e(initials(p["name"])),
                     e(p["name"]),
                     (' <span class="sy-person-pro">%s</span>' % e(p["pronouns"])) if p["pronouns"] else "",
                     ('<p class="sy-person-title">%s</p>' % e(p["title"])) if p["title"] else "",
-                    ('<dl class="sy-person-info">%s</dl>' % "".join(rows)) if rows else "",
-                    ('<details class="sy-person-bio"><summary>About</summary><p>%s</p></details>' % e(p["bio"])) if p["bio"] else ""))
-        parts.append('<section class="sy-team-group"><h3>%s</h3><ul class="sy-team-grid">%s</ul></section>'
-                     % (e(label), "".join(cards)))
+                    ('<a href="mailto:%s">%s</a>' % (e(p["email"]), e(p["email"]))) if p["email"] else "",
+                    e(p["office"]),
+                    ('<button type="button" class="sy-person-more" aria-expanded="false" aria-controls="%s">About</button>'
+                     '<div class="sy-person-bio" id="%s" hidden><p>%s</p></div>' % (bid, bid, e(p["bio"])))
+                    if p["bio"] else '<span></span>'))
+        parts.append('<section class="sy-team-group"><h3>%s</h3><ul class="sy-team-list">%s%s</ul></section>'
+                     % (e(label), head, "".join(rows)))
     return dropdown("syTeam", SYL_TEAM_BUTTON, "".join(parts))
 
 
@@ -382,6 +448,8 @@ def main():
 
     title = htmlmod.escape(SYL_TITLE)                    # fixed title (the doc's title line is above Course Overview)
     team = extract_team(doc)                             # read before the top of the doc is cut off
+    if team:
+        collect_team_photos(team)
     doc = cut_before_start(doc)                          # hide everything above "Course Overview"
     doc = shift_levels(doc)
 
