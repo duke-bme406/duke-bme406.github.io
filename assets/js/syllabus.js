@@ -185,6 +185,7 @@
         if (p) p.hidden = true;
         b.setAttribute("aria-expanded", "false");
       });
+      document.body.classList.remove("sy-dd-open");      // shows the phone Contents button again
     }
     Array.prototype.forEach.call(btns, function (b) {
       b.addEventListener("click", function () {
@@ -196,6 +197,7 @@
           stickyChrome();                               // panel height is capped to the space below the bar
           p.hidden = false;
           b.setAttribute("aria-expanded", "true");
+          document.body.classList.add("sy-dd-open");       // hides the phone Contents button over the panel
         }
       });
     });

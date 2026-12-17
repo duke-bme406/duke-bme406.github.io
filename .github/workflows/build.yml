@@ -36,7 +36,7 @@ jobs:
       - name: Collect the files to publish
         run: |
           mkdir _site
-          rsync -a --exclude '.git' --exclude '.github' --exclude '_site' --exclude 'scripts' --exclude 'templates' --exclude 'data' --exclude 'apps-script' ./ _site/
+          rsync -a --exclude '.git' --exclude '.github' --exclude '_site' --exclude 'scripts' --exclude 'templates' --exclude 'data' --exclude 'apps-script' --exclude 'site-push.sh' ./ _site/
           find _site -type f | sort
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

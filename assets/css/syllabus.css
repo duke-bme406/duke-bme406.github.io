@@ -449,11 +449,11 @@ a { color: var(--blue); text-decoration: none; }   /* prose links are underlined
 
 .sy-dd { position: absolute; left: 0; right: 0; top: 100%; z-index: 40; }
 .sy-dd[hidden] { display: none; }
-.sy-dd-wrap { max-width: 1276px; margin: 0 auto; padding: 0 var(--gutter); }
+.sy-dd-wrap { width: 100%; }                      /* the panel spans the whole page width */
 .sy-dd-panel {
-  background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-top: 0;
+  background: var(--bg); color: var(--ink); border-bottom: 1px solid var(--line);
   box-shadow: 0 14px 34px rgba(0, 26, 87, .18);
-  padding: 20px 24px 24px; max-height: calc(100vh - var(--chrome-full, 46px) - 24px); overflow-y: auto;
+  padding: 24px var(--gutter) 32px; height: calc(100vh - var(--chrome-full, 46px)); overflow-y: auto; overscroll-behavior: contain;
 }
 .sy-dd-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 .sy-dd-head h2 { margin: 0; font-size: var(--fs-3); color: var(--navy); font-weight: var(--fw-med); }
@@ -466,7 +466,7 @@ a { color: var(--blue); text-decoration: none; }   /* prose links are underlined
 .sy-team-group h3 {
   margin: 18px 0 10px; font-size: var(--fs--2); letter-spacing: var(--tr-caps); text-transform: uppercase; color: var(--muted);
 }
-.sy-team-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.sy-team-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: start; }   /* cards share the full row; an open About only grows its own card */
 .sy-person { border: 1px solid var(--line); border-left: 3px solid var(--blue); background: var(--bg-tint); padding: 12px 14px; }
 .sy-person p { margin: 0; }
 .sy-person-name { font-weight: var(--fw-semi); color: var(--navy); }
@@ -481,7 +481,7 @@ a { color: var(--blue); text-decoration: none; }   /* prose links are underlined
 .sy-person-bio p { margin-top: 6px; line-height: 1.55; }
 
 @media (max-width: 640px) {
-  .sy-dd-wrap { padding: 0; }
-  .sy-dd-panel { padding: 16px; border-left: 0; border-right: 0; }
+  .sy-dd-panel { padding: 16px; }
 }
+body.sy-dd-open .hb-toc-fab { display: none; }
 @media print { .sy-dd, .sy-dd-toggle { display: none !important; } }
