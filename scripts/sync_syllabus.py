@@ -477,6 +477,7 @@ def main():
               .replace("{{TEAM_BUTTON}}", team_button)
               .replace("{{FORMS_BUTTON}}", forms_button)
               .replace("{{DROPDOWNS}}", dropdowns)
+              .replace("{{BUILD}}", datetime.now(timezone.utc).strftime("%Y%m%d%H%M"))   # new CSS/JS address each build, so browsers never mix old styles with new pages
               .replace("{{REFRESH}}", hb.refresh_button()))       # empty unless doc_render.HB_REFRESH_ENDPOINT is set
     os.makedirs(os.path.dirname(SYL_OUTPUT_HTML), exist_ok=True)
     with open(SYL_OUTPUT_HTML, "w", encoding="utf-8") as f:
