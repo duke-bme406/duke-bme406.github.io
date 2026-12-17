@@ -187,6 +187,12 @@
       });
       document.body.classList.remove("sy-dd-open");      // shows the phone Contents button again
     }
+    function placePanels() {                         // the panel starts at the bottom edge of the bar, wherever the page is scrolled
+      var bar = document.querySelector(".hb-bar");
+      if (bar) document.documentElement.style.setProperty("--dd-top", Math.max(0, bar.getBoundingClientRect().bottom) + "px");
+    }
+    window.addEventListener("scroll", function () { if (document.body.classList.contains("sy-dd-open")) placePanels(); }, { passive: true });
+    window.addEventListener("resize", placePanels);
     Array.prototype.forEach.call(btns, function (b) {
       b.addEventListener("click", function () {
         var p = document.getElementById(b.getAttribute("aria-controls"));
@@ -194,7 +200,7 @@
         var open = p.hidden;
         closeAll();
         if (open) {
-          stickyChrome();                               // panel height is capped to the space below the bar
+          placePanels();                                // pin the panel right under the bar
           p.hidden = false;
           b.setAttribute("aria-expanded", "true");
           document.body.classList.add("sy-dd-open");       // hides the phone Contents button over the panel

@@ -338,11 +338,8 @@ def links_html(p):
 
 
 def render_team(groups):
-    """The teaching team panel: one row per person (name and title, email,
-    office hours, About button), grouped under Instructors, TAs and lab staff."""
+    """The teaching team panel: one column per group (in doc order), one equal-width card per person."""
     e = htmlmod.escape
-    head = ('<li class="sy-team-head" aria-hidden="true"><span>Name</span><span>Email</span>'
-            '<span>Office hours</span><span></span></li>')
     parts = []
     for label, people in groups:
         rows = []
@@ -363,9 +360,10 @@ def render_team(groups):
                     ('<button type="button" class="sy-person-more" aria-expanded="false" aria-controls="%s">About</button>'
                      '<div class="sy-person-bio" id="%s" hidden><p>%s</p></div>' % (bid, bid, e(p["bio"])))
                     if p["bio"] else '<span></span>'))
-        parts.append('<section class="sy-team-group"><h3>%s</h3><ul class="sy-team-list">%s%s</ul></section>'
-                     % (e(label), head, "".join(rows)))
-    return dropdown("syTeam", SYL_TEAM_BUTTON, "".join(parts))
+        parts.append('<section class="sy-team-group"><h3>%s</h3><ul class="sy-team-list">%s</ul></section>'
+                     % (e(label), "".join(rows)))
+    return dropdown("syTeam", SYL_TEAM_BUTTON,
+                    '<div class="sy-team-groups" style="--groups:%d">%s</div>' % (len(parts), "".join(parts)))
 
 
 def dropdown(pid, label, inner):
