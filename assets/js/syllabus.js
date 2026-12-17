@@ -175,6 +175,42 @@
     });
   }
 
+  /* ---- Teaching team and Forms dropdowns under the bar ---- */
+  function initDropdowns() {
+    var btns = document.querySelectorAll(".sy-dd-toggle");
+    if (!btns.length) return;
+    function closeAll() {
+      Array.prototype.forEach.call(btns, function (b) {
+        var p = document.getElementById(b.getAttribute("aria-controls"));
+        if (p) p.hidden = true;
+        b.setAttribute("aria-expanded", "false");
+      });
+    }
+    Array.prototype.forEach.call(btns, function (b) {
+      b.addEventListener("click", function () {
+        var p = document.getElementById(b.getAttribute("aria-controls"));
+        if (!p) return;
+        var open = p.hidden;
+        closeAll();
+        if (open) {
+          stickyChrome();                               // panel height is capped to the space below the bar
+          p.hidden = false;
+          b.setAttribute("aria-expanded", "true");
+        }
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".sy-dd-close"), function (c) {
+      c.addEventListener("click", closeAll);
+    });
+    document.addEventListener("click", function (e) {
+      if (e.target.closest(".sy-dd, .sy-dd-toggle")) return;
+      closeAll();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") closeAll();
+    });
+  }
+
   function ready(fn) {
     if (document.readyState !== "loading") fn();
     else document.addEventListener("DOMContentLoaded", fn);
@@ -185,5 +221,6 @@
     window.addEventListener("resize", stickyChrome);
     initHandbookToc();
     initHandbookSections();
+    initDropdowns();
   });
 })();
