@@ -350,7 +350,6 @@ def render_team(groups):
     for label, people in groups:
         rows = []
         for i, p in enumerate(people):
-            bid = "syBio-%s-%d" % (re.sub(r"[^a-z]+", "", label.lower()), i)
             rows.append(
                 '<li class="sy-person">'
                 '<div class="sy-person-who">%s<div><p class="sy-person-name">%s%s</p>%s</div></div>'
@@ -363,9 +362,7 @@ def render_team(groups):
                     (('<p class="sy-person-title">%s</p>' % e(p["title"])) if p["title"] else "") + links_html(p),
                     ('<a href="mailto:%s">%s</a>' % (e(p["email"]), e(p["email"]))) if p["email"] else "",
                     e(p["office"]),
-                    ('<button type="button" class="sy-person-more" aria-expanded="false" aria-controls="%s">About</button>'
-                     '<div class="sy-person-bio" id="%s" hidden><p>%s</p></div>' % (bid, bid, e(p["bio"])))
-                    if p["bio"] else '<span></span>'))
+                    ('<div class="sy-person-bio"><p>%s</p></div>' % e(p["bio"])) if p["bio"] else ""))   # bio always shown
         parts.append('<section class="sy-team-group"><h3>%s</h3><ul class="sy-team-list">%s</ul></section>'
                      % (e(label), "".join(rows)))
     return dropdown("syTeam", SYL_TEAM_BUTTON,
